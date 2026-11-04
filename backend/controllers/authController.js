@@ -2,6 +2,8 @@ import User from "../models/User.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import Address from "../models/Address.js";
+import { randomUUID } from "crypto";
+
 
 //Signup User
 export const signupUser = async (req, res) => {
@@ -33,75 +35,129 @@ export const signupUser = async (req, res) => {
     }
 };
 
-//Login User
+// Login User
 export const loginUser = async (req, res) => {
-    try{
+    try {
         const { email, password } = req.body;
 
-        // Check if user already exists
-        const user = await User.findOne({ email });
-        if(!user){
-            return res.status(400).json({ message: "User not found" });
+        if (!email || !password) {
+            return res.status(400).json({
+                message: "Email and password are required"
+            });
         }
 
-        // Compare password
-        const match = await bcrypt.compare(password, user.password);
-        if(!match){
-            return res.status(400).json({ message: "Invalid credentials" });
-        }
-
-        //Genrate JWT Token
-        const token = jwt.sign(
-            {id: user._id},
-            process.env.JWT_SECRET,
-            { expiresIn: "7d" }
-        );
-        res.json({
-            message: "Login successful",
-            token,
-            user: {
-    id: user._id,
-    name: user.name,
-    email: user.email,
-    createdAt: user.createdAt
-}
+        const user = await User.findOne({
+            email: email.trim().toLowerCase()
         });
+
+        if (!user) {
+            return res.status(401).json({
+                message: "Invalid email or password"
+            });
+        }
+
+        const match = await bcrypt.compare(password, user.password);
+
+        if (!match) {
+            return res.status(401).json({
+                message: "Invalid email or password"
+            });
+        }
+
+        const tokenId = randomUUID();
+
+        const token = jwt.sign(
+            {
+                id: user._id,
+                jti: tokenId
+            },
+            process.env.JWT_SECRET,
+            {
+                expiresIn: "1d"
+            }
+        );
+
+        // Previous token becomes invalid
+        user.currentTokenId = tokenId;
+        await user.save();
+
+        res.cookie("token", token, {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax",
+            maxAge: 24 * 60 * 60 * 1000,
+            path: "/"
+        });
+
+        return res.json({
+            message: "Login successful",
+            user: {
+                id: user._id,
+                name: user.name,
+                email: user.email,
+                createdAt: user.createdAt
+            }
+        });
+
     } catch (error) {
-        res.status(500).json({ message: "Server error", error });
+        res.status(500).json({
+            message: "Server error"
+        });
     }
 };
 
-export const getProfile = async (req,res)=>{
+// Logout User
+export const logoutUser = async (req, res) => {
+    try {
+        await User.findByIdAndUpdate(req.user.id, {
+            $set: { currentTokenId: null }
+        });
 
-try{
+        res.clearCookie("token", {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax",
+            path: "/"
+        });
 
-const {userId}=req.params;
+        return res.json({
+            message: "Logout successful"
+        });
 
-const user=await User.findById(userId).select("-password");
+    } catch (error) {
+        res.status(500).json({
+            message: "Server error"
+        });
+    }
+};
 
-if(!user){
 
-return res.status(404).json({
-message:"User not found",
-});
+export const getProfile = async (req, res) => {
+    try {
+        const { userId } = req.params;
 
-}
+        // User can only access their own profile
+        if (userId !== req.user.id.toString()) {
+            return res.status(403).json({
+                message: "Access denied"
+            });
+        }
 
-const addresses=await Address.find({
-userId,
-});
+        const user = await User.findById(req.user.id)
+            .select("-password -currentTokenId");
 
-res.json({
-user,
-addresses,
-});
+        const addresses = await Address.find({
+            userId: req.user.id
+        });
 
-}catch(error){
+        return res.json({
+            user,
+            addresses
+        });
 
-res.status(500).json({
-message:"Server Error",
-});
-
-}
-
+    } catch (error) {
+        return res.status(500).json({
+            message: "Server error"
+        });
+    }
 };

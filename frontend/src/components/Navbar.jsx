@@ -1,222 +1,276 @@
-import {Link, useNavigate} from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useState, useEffect, useRef } from "react";
 import api from "../api/axios";
+import { toast } from "react-toastify";
 
 export default function Navbar() {
     const navigate = useNavigate();
+
+    const [userId, setUserId] = useState(
+        () => localStorage.getItem("userId")
+    );
+    const [userName, setUserName] = useState(
+        () => localStorage.getItem("userName")
+    );
+    const [userEmail, setUserEmail] = useState(
+        () => localStorage.getItem("userEmail")
+    );
+
     const [cartCount, setCartCount] = useState(0);
-    const userId = localStorage.getItem("userId");
-    const userName = localStorage.getItem("userName");
-    const userEmail = localStorage.getItem("userEmail");
-    const [showMenu, setShowMenu] = useState(false);
     const [wishlistCount, setWishlistCount] = useState(0);
+    const [showMenu, setShowMenu] = useState(false);
 
-    const menuRef = useRef();
+    const menuRef = useRef(null);
 
-
+    // Update Navbar after login/logout
     useEffect(() => {
-        const loadCart = async () => {
-            if (!userId) return setCartCount(0);
+        const updateAuth = () => {
+            setUserId(localStorage.getItem("userId"));
+            setUserName(localStorage.getItem("userName"));
+            setUserEmail(localStorage.getItem("userEmail"));
+        };
 
-           const res = await api.get(`/cart/${userId}`);
+        window.addEventListener("authChanged", updateAuth);
 
-const total = (res.data?.items || []).reduce(
-  (sum, item) => sum + item.quantity,
-  0
-);
-
-setCartCount(total);
-        }
-
-        const loadWishlist = async () => {
-
-  if (!userId) {
-    setWishlistCount(0);
-    return;
-  }
-
-  const res = await api.get(`/wishlist/${userId}`);
-
-  setWishlistCount(
-    res.data?.products?.length || 0
-  );
-
-};
-
-        loadCart();
-        loadWishlist();
-        window.addEventListener(
-  "wishlistUpdated",
-  loadWishlist
-);
-        window.addEventListener("cartUpdated", loadCart);
-        
         return () => {
-            window.removeEventListener("cartUpdated", loadCart);
-            window.removeEventListener(
-  "wishlistUpdated",
-  loadWishlist
-);
-        }
-    }, [userId]);
+            window.removeEventListener("authChanged", updateAuth);
+        };
+    }, []);
 
+    // Load cart and wishlist
     useEffect(() => {
+    const loadCart = async () => {
+        if (!userId) {
+            setCartCount(0);
+            return;
+        }
 
-  const handler = (e) => {
+        try {
+            const res = await api.get("/cart");
 
-    if (
-      menuRef.current &&
-      !menuRef.current.contains(e.target)
-    ) {
-      setShowMenu(false);
-    }
+            const items = res.data?.cart?.items || res.data?.items || [];
 
-  };
+            const total = items.reduce(
+                (sum, item) => sum + (item.quantity || 0),
+                0
+            );
 
-  document.addEventListener("mousedown", handler);
+            setCartCount(total);
+        } catch (error) {
+            if (error.response?.status === 401) {
+                setCartCount(0);
+                return;
+            }
+            console.error("Cart count error:", error);
+        }
+    };
 
-  return () => {
-    document.removeEventListener("mousedown", handler);
-  };
+    const loadWishlist = async () => {
+        if (!userId) {
+            setWishlistCount(0);
+            return;
+        }
 
-}, []);
+        try {
+            const res = await api.get("/wishlist");
 
-    const logout = () => {
-  localStorage.clear();
+            setWishlistCount(res.data?.products?.length || 0);
+        } catch (error) {
+            if (error.response?.status === 401) {
+                setWishlistCount(0);
+                return;
+            }
+            console.error("Wishlist count error:", error);
+        }
+    };
 
-  setCartCount(0);
-  setWishlistCount(0);
+    const refreshCart = () => loadCart();
+    const refreshWishlist = () => loadWishlist();
 
-  navigate("/login");
-};
+    loadCart();
+    loadWishlist();
 
-    
+    window.addEventListener("cartUpdated", refreshCart);
+    window.addEventListener("wishlistUpdated", refreshWishlist);
+
+    return () => {
+        window.removeEventListener("cartUpdated", refreshCart);
+        window.removeEventListener("wishlistUpdated", refreshWishlist);
+    };
+}, [userId]);
+
+    // Close menu on outside click
+    useEffect(() => {
+        const handler = (e) => {
+            if (menuRef.current && !menuRef.current.contains(e.target)) {
+                setShowMenu(false);
+            }
+        };
+
+        document.addEventListener("mousedown", handler);
+
+        return () => {
+            document.removeEventListener("mousedown", handler);
+        };
+    }, []);
+
+    // Logout
+    const logout = async () => {
+        try {
+            await api.post("/auth/logout");
+        } catch (error) {
+            console.error("Logout failed:", error);
+            toast.error("Unable to logout. Please try again.");
+            return;
+        }
+
+        localStorage.removeItem("userId");
+        localStorage.removeItem("userName");
+        localStorage.removeItem("userEmail");
+        localStorage.removeItem("cartCount");
+        localStorage.removeItem("buyNowProduct");
+
+        setCartCount(0);
+        setWishlistCount(0);
+        setShowMenu(false);
+
+        window.dispatchEvent(new Event("authChanged"));
+        toast.success("Logged out successfully");
+        navigate("/");
+    };
 
     const initials = userName
-  ? userName
-      .split(" ")
-      .slice(0,2)
-      .map(word => word[0].toUpperCase())
-      .join("")
-  : "";
+        ? userName
+            .split(" ")
+            .slice(0, 2)
+            .map(word => word[0].toUpperCase())
+            .join("")
+        : "";
 
     return (
-        <nav className="flex justify-between p-4 shadow bg-black text-white">
-            <Link to= "/" className="font-bold text-xl">My Cart</Link>
+        <nav className="sticky top-0 z-50 w-full flex justify-between items-center px-5 md:px-10 py-4 bg-slate-900 text-white border-b border-slate-700 shadow-lg">
 
-            <div className="flex gap-4 items-center">
-                <Link to="/cart" className="relative text-xl">
-                 🛒
-                 {
-                    cartCount > 0 && (
-                        <span className="absolute -top-2 -right-2 bg-red-600 text-white text-xs px-1 rounded">
-                            {cartCount}
-                        </span>
-                    )
-                 }
-                </Link>
-                <Link
-  to="/wishlist"
-  className="relative text-xl"
->
-  ❤️
+            {/* Logo */}
+            <Link to="/" className="flex items-center gap-2">
+    <div className="bg-blue-600 p-2 rounded-xl">
+        <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="26"
+            height="26"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="white"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+        >
+            <path d="M6 7h12l1 14H5L6 7Z" />
+            <path d="M9 7a3 3 0 0 1 6 0" />
+        </svg>
+    </div>
 
-  {wishlistCount > 0 && (
-    <span className="absolute -top-2 -right-2 bg-red-600 text-white text-xs px-1 rounded">
-      {wishlistCount}
+    <span className="font-bold text-2xl tracking-wide">
+        My<span className="text-blue-400">Cart</span>
     </span>
-  )}
-
 </Link>
 
-                {
-    !userId ? (
-        <>
-            <Link to="/login" className="text-lg">Login</Link>
-            <Link to="/signup" className="text-lg">Signup</Link>
-        </>
-    ) : (
-        <div className="relative" ref={menuRef}>
+            <div className="flex gap-3 md:gap-6 items-center">
 
-  <button
-    onClick={() => setShowMenu(!showMenu)}
-    className="text-2xl"
-  >
-    <div className="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold cursor-pointer">
-  {initials}
-</div>
-  </button>
+                {/* Always visible */}
+                <Link to="/" className="hover:text-blue-400">
+                    Home
+                </Link>
 
-  {showMenu && (
+                <Link to="/products" className="hover:text-blue-400">
+                    Products
+                </Link>
 
-    <div className="absolute right-0 mt-3 w-64 bg-white text-black rounded-lg shadow-lg p-4 z-50">
+                {userId && (
+                    <>
+                        <Link to="/cart" className="relative text-2xl">
+                            🛒
 
-      <div className="border-b pb-3 mb-3">
+                            {cartCount > 0 && (
+                                <span className="absolute -top-2 -right-2 bg-red-600 text-white text-xs px-1.5 rounded-full">
+                                    {cartCount}
+                                </span>
+                            )}
+                        </Link>
 
-  <div className="flex items-center gap-3">
+                        <Link to="/wishlist" className="relative text-2xl">
+                            ❤️
 
-    <div className="w-12 h-12 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-lg">
-      {initials}
-    </div>
+                            {wishlistCount > 0 && (
+                                <span className="absolute -top-2 -right-2 bg-red-600 text-white text-xs px-1.5 rounded-full">
+                                    {wishlistCount}
+                                </span>
+                            )}
+                        </Link>
+                    </>
+                )}
 
-   <div
-onClick={()=>{
-navigate("/profile");
-setShowMenu(false);
-}}
-className="cursor-pointer"
->
+                {!userId ? (
+                    <>
+                        <Link to="/login" className="hover:text-blue-400">
+                            Login
+                        </Link>
 
-<h3 className="font-bold hover:text-blue-600">
-{userName}
-</h3>
+                        <Link
+                            to="/signup"
+                            className="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg"
+                        >
+                            Signup
+                        </Link>
+                    </>
+                ) : (
+                    <div className="relative" ref={menuRef}>
+                        <button
+                            onClick={() => setShowMenu(!showMenu)}
+                            className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center font-bold"
+                        >
+                            {initials}
+                        </button>
 
-<p
-className="text-sm text-gray-500 hover:text-blue-600"
-title={userEmail}
->
-{userEmail}
-</p>
+                        {showMenu && (
+                            <div className="absolute right-0 mt-3 w-64 bg-white text-black rounded-lg shadow-xl p-4">
 
-</div>
+                                <div className="border-b pb-3 mb-3">
+                                    <h3 className="font-bold">
+                                        {userName}
+                                    </h3>
 
-  </div>
+                                    <p className="text-sm text-gray-500 break-all">
+                                        {userEmail}
+                                    </p>
+                                </div>
 
-</div>
+                                <Link
+                                    to="/profile"
+                                    onClick={() => setShowMenu(false)}
+                                    className="block py-2 hover:text-blue-600"
+                                >
+                                    👤 My Profile
+                                </Link>
 
-      <hr className="my-3" />
+                                <Link
+                                    to="/orders"
+                                    onClick={() => setShowMenu(false)}
+                                    className="block py-2 hover:text-blue-600"
+                                >
+                                    📦 My Orders
+                                </Link>
 
-      <Link
-to="/profile"
-onClick={()=>setShowMenu(false)}
-className="block py-2 hover:text-blue-600"
->
-👤 My Profile
-</Link>
-
-      <Link
-        to="/orders"
-        onClick={() => setShowMenu(false)}
-        className="block py-2 hover:text-blue-600"
-      >
-        📦 My Orders
-      </Link>
-
-      <button
-        onClick={logout}
-        className="w-full text-left py-2 text-red-600 hover:text-red-800"
-      >
-        🚪 Logout
-      </button>
-
-    </div>
-
-  )}
-
-</div>
-    )
-}
+                                <button
+                                    onClick={logout}
+                                    className="w-full text-left py-2 text-red-600 hover:text-red-800"
+                                >
+                                    🚪 Logout
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                )}
             </div>
         </nav>
-    )
+    );
 }

@@ -3,12 +3,14 @@ import {
   addToWishlist,
   getWishlist,
   removeFromWishlist,
-} from "../controllers/wishlistController.js";
+} from "../controllers/WishlistController.js";
+
+import authMiddleware from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
-router.post("/add", addToWishlist);
-router.post("/remove", removeFromWishlist);
-router.get("/:userId", getWishlist);
+router.post("/add", authMiddleware, addToWishlist);
+router.post("/remove", authMiddleware, removeFromWishlist);
+router.get("/", authMiddleware, getWishlist);
 
 export default router;

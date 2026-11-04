@@ -32,7 +32,7 @@ const seedProducts = async () => {
       },
     }));
 
-    await Product.insertMany(products);
+    await Product.insertMany(products); 
 
     console.log("✅ Products Inserted Successfully");
 

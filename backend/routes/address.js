@@ -1,4 +1,5 @@
-import express from 'express';
+
+import express from "express";
 import {
   saveAddress,
   getAddresses,
@@ -6,14 +7,16 @@ import {
   deleteAddress,
 } from "../controllers/addressController.js";
 
+import authMiddleware from "../middleware/authMiddleware.js";
+
 const router = express.Router();
 
-router.post("/add", saveAddress);
+router.post("/add", authMiddleware, saveAddress);
 
-router.get("/:userId", getAddresses);
+router.get("/", authMiddleware, getAddresses);
 
-router.put("/update/:id", updateAddress);
+router.put("/update/:id", authMiddleware, updateAddress);
 
-router.delete("/delete/:id", deleteAddress);
+router.delete("/delete/:id", authMiddleware, deleteAddress);
 
 export default router;

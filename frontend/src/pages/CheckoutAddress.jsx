@@ -1,25 +1,57 @@
 import { useEffect, useState } from "react";
 import api from "../api/axios";
 import { useNavigate, useSearchParams } from "react-router";
+import { toast } from "react-toastify";
 
 export default function CheckoutAddress() {
-  const userId = localStorage.getItem("userId");
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const mode = searchParams.get("mode");
 
   const [addresses, setAddresses] = useState([]);
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  const [form, setForm] = useState({
+  const initialForm = {
     fullName: "",
     phone: "",
     addressLine: "",
     city: "",
     state: "",
     pincode: "",
-  });
+  };
 
+  const [form, setForm] = useState(initialForm);
+
+  // Fetch saved addresses
+  const loadAddresses = async () => {
+    try {
+      const res = await api.get("/address");
+      setAddresses(res.data);
+    } catch (error) {
+      if (error.response?.status === 401) {
+        navigate("/login");
+        return;
+      }
+
+      console.log("Error fetching addresses:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!localStorage.getItem("userId")) {
+      navigate("/login");
+      return;
+    }
+
+    loadAddresses();
+  }, []);
+
+  // Handle form inputs
   const handleChange = (e) => {
     setForm({
       ...form,
@@ -27,97 +59,99 @@ export default function CheckoutAddress() {
     });
   };
 
-  const loadAddresses = async () => {
-    const res = await api.get(`/address/${userId}`);
-    setAddresses(res.data);
-  };
-
-  useEffect(() => {
-    loadAddresses();
-  }, []);
-
-  const [editingId,setEditingId]=useState(null);
-
+  // Save or update address
   const saveAddress = async () => {
-    if(editingId){
+    try {
+        setSaving(true);
 
-await api.put(`/address/update/${editingId}`,{
-...form,
-userId,
-});
+        if (editingId) {
+            await api.put(`/address/update/${editingId}`, form);
+            toast.success("Address updated successfully");
+        } else {
+            await api.post("/address/add", form);
+            toast.success("Address added successfully");
+        }
 
-}else{
+        setForm(initialForm);
+        setEditingId(null);
+        setShowForm(false);
 
-await api.post("/address/add",{
-...form,
-userId,
-});
+        await loadAddresses();
 
-}
+    } catch (error) {
+        if (error.response?.status === 401) {
+            navigate("/login");
+            return;
+        }
 
-    loadAddresses();
+        toast.error(
+            error.response?.data?.message || "Error saving address"
+        );
 
-    setShowForm(false);
+    } finally {
+        setSaving(false);
+    }
+};
 
+  // Edit address
+  const editAddress = (addr) => {
     setForm({
-      fullName: "",
-      phone: "",
-      addressLine: "",
-      city: "",
-      state: "",
-      pincode: "",
+      fullName: addr.fullName,
+      phone: addr.phone,
+      addressLine: addr.addressLine,
+      city: addr.city,
+      state: addr.state,
+      pincode: addr.pincode,
     });
-    setEditingId(null);
+
+    setEditingId(addr._id);
+    setShowForm(true);
   };
 
-  const editAddress=(addr)=>{
+  // Delete address
+  const deleteAddress = async (id) => {
+    if (!window.confirm("Delete Address?")) return;
 
-setForm({
+    try {
+        await api.delete(`/address/delete/${id}`);
 
-fullName:addr.fullName,
-phone:addr.phone,
-addressLine:addr.addressLine,
-city:addr.city,
-state:addr.state,
-pincode:addr.pincode,
+        toast.success("Address deleted successfully");
 
-});
+        await loadAddresses();
 
-setEditingId(addr._id);
+    } catch (error) {
+        if (error.response?.status === 401) {
+            navigate("/login");
+            return;
+        }
 
-setShowForm(true);
-
+        toast.error(
+            error.response?.data?.message || "Error deleting address"
+        );
+    }
 };
 
-const deleteAddress=async(id)=>{
-
-if(!window.confirm("Delete Address?")) return;
-
-await api.delete(`/address/delete/${id}`);
-
-loadAddresses();
-
-};
-
+  // Select delivery address
   const selectAddress = (address) => {
-  localStorage.setItem(
-    "selectedAddress",
-    JSON.stringify(address)
-  );
+    localStorage.setItem("selectedAddress", JSON.stringify(address));
 
-  if (mode === "buyNow") {
-  navigate("/checkout?mode=buyNow");
-} else {
-  navigate("/checkout");
-}
-};
+    if (mode === "buyNow") {
+      navigate("/checkout?mode=buyNow");
+    } else {
+      navigate("/checkout");
+    }
+  };
 
   return (
     <div className="max-w-xl mx-auto p-6">
-      <h1 className="text-2xl font-bold mb-4">Delivery Address</h1>
+      <h1 className="text-2xl font-bold mb-4">
+        Delivery Address
+      </h1>
 
       {/* Saved Addresses */}
-      {addresses.length === 0 ? (
+      {loading ? (
+        <p>Loading addresses...</p>
+      ) : addresses.length === 0 ? (
         <p className="mb-5">No Saved Address</p>
       ) : (
         addresses.map((addr) => (
@@ -139,36 +173,39 @@ loadAddresses();
             >
               Deliver Here
             </button>
+
             <div className="flex gap-3 mt-3">
+              <button
+                onClick={() => editAddress(addr)}
+                className="bg-yellow-500 text-white px-4 py-2 rounded"
+              >
+                ✏ Edit
+              </button>
 
-  <button
-    onClick={() => editAddress(addr)}
-    className="bg-yellow-500 text-white px-4 py-2 rounded"
-  >
-    ✏ Edit
-  </button>
-
-  <button
-    onClick={() => deleteAddress(addr._id)}
-    className="bg-red-600 text-white px-4 py-2 rounded"
-  >
-    🗑 Delete
-  </button>
-
-</div>
+              <button
+                onClick={() => deleteAddress(addr._id)}
+                className="bg-red-600 text-white px-4 py-2 rounded"
+              >
+                🗑 Delete
+              </button>
+            </div>
           </div>
         ))
       )}
 
       {/* Add New Address Button */}
       <button
-        onClick={() => setShowForm(!showForm)}
+        onClick={() => {
+          setForm(initialForm);
+          setEditingId(null);
+          setShowForm(!showForm);
+        }}
         className="w-full bg-blue-600 text-white py-2 rounded mb-5"
       >
         + Add New Address
       </button>
 
-      {/* New Address Form */}
+      {/* Address Form */}
       {showForm && (
         <>
           {Object.keys(form).map((key) => (
@@ -183,11 +220,16 @@ loadAddresses();
           ))}
 
           <button
-  onClick={saveAddress}
-  className="w-full bg-blue-500 text-white p-2 rounded"
->
-  {editingId ? "Update Address" : "Save Address"}
-</button>
+            onClick={saveAddress}
+            disabled={saving}
+            className="w-full bg-blue-500 text-white p-2 rounded disabled:opacity-50"
+          >
+            {saving
+              ? "Please wait..."
+              : editingId
+              ? "Update Address"
+              : "Save Address"}
+          </button>
         </>
       )}
     </div>

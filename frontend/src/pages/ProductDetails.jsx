@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "../api/axios";
 import { useNavigate, useParams } from "react-router";
+import { toast } from "react-toastify";
 
 export default function ProductDetails() {
   const { id } = useParams();
@@ -47,26 +48,39 @@ const loadReviews = async () => {
     loadReviews();
   }, [id]);
 
-  const addToCart = async () => {
-    const userId = localStorage.getItem("userId");
-    if (!userId) {
-      alert("Please login first");
-      return;
+  
+const addToCart = async () => {
+    try {
+        if (!localStorage.getItem("userId")) {
+            toast.info("Please login first");
+            navigate("/login");
+            return;
+        }
+
+        const res = await api.post("/cart/add", {
+            productId: product._id,
+        });
+
+        window.dispatchEvent(new Event("cartUpdated"));
+
+        if (res.data.message === "Already in cart") {
+            toast.info("Item already in cart");
+        } else {
+            toast.success("Item added to cart successfully");
+        }
+
+    } catch (error) {
+        if (error.response?.status === 401) {
+            toast.info("Please login first");
+            navigate("/login");
+            return;
+        }
+
+        toast.error(
+            error.response?.data?.message || "Unable to add item to cart"
+        );
     }
-
-    const res = await api.post("/cart/add", {
-      userId,
-      productId: product._id,
-    });
-
-    const total = res.data.cart.items.reduce(
-      (sum, item) => sum + item.quantity,
-      0
-    );
-
-    localStorage.setItem("cartCount", total);
-    window.dispatchEvent(new Event("cartUpdated"));
-  };
+};
 
   const submitReview = async () => {
   const userId = localStorage.getItem("userId");

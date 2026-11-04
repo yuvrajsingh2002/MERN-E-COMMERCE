@@ -1,70 +1,116 @@
+
 import Wishlist from "../models/Wishlist.js";
+import Product from "../models/product.js";
 
 // Add Product to Wishlist
 export const addToWishlist = async (req, res) => {
   try {
-    const { userId, productId } = req.body;
+    const userId = req.user.id;
+    const { productId } = req.body;
+
+    if (!productId) {
+      return res.status(400).json({
+        message: "Product ID is required"
+      });
+    }
+
+    const product = await Product.findById(productId);
+
+    if (!product) {
+      return res.status(404).json({
+        message: "Product not found"
+      });
+    }
 
     let wishlist = await Wishlist.findOne({ userId });
 
     if (!wishlist) {
       wishlist = await Wishlist.create({
-  userId,
-  products: [productId],
-});
+        userId,
+        products: [productId]
+      });
     } else {
-      if (!wishlist.products.includes(productId)) {
-        wishlist.products.push(productId);
-        await wishlist.save();
+      const alreadyExists = wishlist.products.some(
+        (id) => id.toString() === productId
+      );
+
+      if (alreadyExists) {
+        return res.json({
+          message: "Already in wishlist",
+          wishlist: await Wishlist.findOne({ userId })
+            .populate("products")
+        });
       }
+
+      wishlist.products.push(productId);
+      await wishlist.save();
     }
 
-    res.json({
+    const updatedWishlist = await Wishlist.findOne({ userId })
+      .populate("products");
+
+    return res.json({
       message: "Added to wishlist",
-      wishlist,
+      wishlist: updatedWishlist
     });
+
   } catch (error) {
-    res.status(500).json({
-      message: "Server Error",
+    return res.status(500).json({
+      message: "Server Error"
     });
   }
 };
 
-// Get Wishlist
+
+// Get logged-in user's Wishlist
 export const getWishlist = async (req, res) => {
   try {
-    const wishlist = await Wishlist.findOne({
-      userId: req.params.userId,
-    }).populate("products");
+    const userId = req.user.id;
 
-    res.json(wishlist);
+    const wishlist = await Wishlist.findOne({ userId })
+      .populate("products");
+
+    return res.json(wishlist);
+
   } catch (error) {
-    res.status(500).json({
-      message: "Server Error",
+    return res.status(500).json({
+      message: "Server Error"
     });
   }
 };
+
 
 // Remove Product from Wishlist
 export const removeFromWishlist = async (req, res) => {
   try {
-    const { userId, productId } = req.body;
+    const userId = req.user.id;
+    const { productId } = req.body;
 
     const wishlist = await Wishlist.findOne({ userId });
 
+    if (!wishlist) {
+      return res.status(404).json({
+        message: "Wishlist not found"
+      });
+    }
+
     wishlist.products = wishlist.products.filter(
-  (id) => id.toString() !== productId
-);
+      (id) => id.toString() !== productId
+    );
 
     await wishlist.save();
 
-    res.json({
+    const updatedWishlist = await Wishlist.findOne({ userId })
+      .populate("products");
+
+    return res.json({
       message: "Removed from wishlist",
-      wishlist,
+      wishlist: updatedWishlist
     });
+
   } catch (error) {
-    res.status(500).json({
-      message: "Server Error",
+    return res.status(500).json({
+      message: "Server Error"
     });
   }
 };
