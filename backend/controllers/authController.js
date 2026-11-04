@@ -73,7 +73,7 @@ export const loginUser = async (req, res) => {
             },
             process.env.JWT_SECRET,
             {
-                expiresIn: "1d"
+                expiresIn: "2d"
             }
         );
 
@@ -81,16 +81,11 @@ export const loginUser = async (req, res) => {
         user.currentTokenId = tokenId;
         await user.save();
 
-        res.cookie("token", token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-    maxAge: 24 * 60 * 60 * 1000,
-    path: "/"
-});
+        
 
         return res.json({
             message: "Login successful",
+            token,
             user: {
                 id: user._id,
                 name: user.name,
@@ -113,13 +108,7 @@ export const logoutUser = async (req, res) => {
             $set: { currentTokenId: null }
         });
 
-        res.clearCookie("token", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-    path: "/"
-});
-
+        
         return res.json({
             message: "Logout successful"
         });

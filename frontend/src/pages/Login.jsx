@@ -29,7 +29,9 @@ export default function Login() {
         try {
             const res = await api.post("/auth/login", form);
 
-            // JWT token is stored in HttpOnly cookie by backend
+            // Save JWT token in localStorage
+            localStorage.setItem("token", res.data.token);
+
             localStorage.setItem("userId", res.data.user.id);
             localStorage.setItem("userName", res.data.user.name);
             localStorage.setItem("userEmail", res.data.user.email);

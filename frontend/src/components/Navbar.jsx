@@ -39,65 +39,65 @@ export default function Navbar() {
 
     // Load cart and wishlist
     useEffect(() => {
-    const loadCart = async () => {
-        if (!userId) {
-            setCartCount(0);
-            return;
-        }
-
-        try {
-            const res = await api.get("/cart");
-
-            const items = res.data?.cart?.items || res.data?.items || [];
-
-            const total = items.reduce(
-                (sum, item) => sum + (item.quantity || 0),
-                0
-            );
-
-            setCartCount(total);
-        } catch (error) {
-            if (error.response?.status === 401) {
+        const loadCart = async () => {
+            if (!userId) {
                 setCartCount(0);
                 return;
             }
-            console.error("Cart count error:", error);
-        }
-    };
 
-    const loadWishlist = async () => {
-        if (!userId) {
-            setWishlistCount(0);
-            return;
-        }
+            try {
+                const res = await api.get("/cart");
 
-        try {
-            const res = await api.get("/wishlist");
+                const items = res.data?.cart?.items || res.data?.items || [];
 
-            setWishlistCount(res.data?.products?.length || 0);
-        } catch (error) {
-            if (error.response?.status === 401) {
+                const total = items.reduce(
+                    (sum, item) => sum + (item.quantity || 0),
+                    0
+                );
+
+                setCartCount(total);
+            } catch (error) {
+                if (error.response?.status === 401) {
+                    setCartCount(0);
+                    return;
+                }
+                console.error("Cart count error:", error);
+            }
+        };
+
+        const loadWishlist = async () => {
+            if (!userId) {
                 setWishlistCount(0);
                 return;
             }
-            console.error("Wishlist count error:", error);
-        }
-    };
 
-    const refreshCart = () => loadCart();
-    const refreshWishlist = () => loadWishlist();
+            try {
+                const res = await api.get("/wishlist");
 
-    loadCart();
-    loadWishlist();
+                setWishlistCount(res.data?.products?.length || 0);
+            } catch (error) {
+                if (error.response?.status === 401) {
+                    setWishlistCount(0);
+                    return;
+                }
+                console.error("Wishlist count error:", error);
+            }
+        };
 
-    window.addEventListener("cartUpdated", refreshCart);
-    window.addEventListener("wishlistUpdated", refreshWishlist);
+        const refreshCart = () => loadCart();
+        const refreshWishlist = () => loadWishlist();
 
-    return () => {
-        window.removeEventListener("cartUpdated", refreshCart);
-        window.removeEventListener("wishlistUpdated", refreshWishlist);
-    };
-}, [userId]);
+        loadCart();
+        loadWishlist();
+
+        window.addEventListener("cartUpdated", refreshCart);
+        window.addEventListener("wishlistUpdated", refreshWishlist);
+
+        return () => {
+            window.removeEventListener("cartUpdated", refreshCart);
+            window.removeEventListener("wishlistUpdated", refreshWishlist);
+        };
+    }, [userId]);
 
     // Close menu on outside click
     useEffect(() => {
@@ -119,11 +119,11 @@ export default function Navbar() {
         try {
             await api.post("/auth/logout");
         } catch (error) {
-            console.error("Logout failed:", error);
-            toast.error("Unable to logout. Please try again.");
-            return;
+            console.error("Backend logout failed:", error);
         }
 
+        // Remove authentication and user data
+        localStorage.removeItem("token");
         localStorage.removeItem("userId");
         localStorage.removeItem("userName");
         localStorage.removeItem("userEmail");
@@ -135,6 +135,7 @@ export default function Navbar() {
         setShowMenu(false);
 
         window.dispatchEvent(new Event("authChanged"));
+
         toast.success("Logged out successfully");
         navigate("/");
     };
@@ -152,27 +153,27 @@ export default function Navbar() {
 
             {/* Logo */}
             <Link to="/" className="flex items-center gap-2">
-    <div className="bg-blue-600 p-2 rounded-xl">
-        <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="26"
-            height="26"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="white"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-        >
-            <path d="M6 7h12l1 14H5L6 7Z" />
-            <path d="M9 7a3 3 0 0 1 6 0" />
-        </svg>
-    </div>
+                <div className="bg-blue-600 p-2 rounded-xl">
+                    <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="26"
+                        height="26"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="white"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                    >
+                        <path d="M6 7h12l1 14H5L6 7Z" />
+                        <path d="M9 7a3 3 0 0 1 6 0" />
+                    </svg>
+                </div>
 
-    <span className="font-bold text-2xl tracking-wide">
-        My<span className="text-blue-400">Cart</span>
-    </span>
-</Link>
+                <span className="font-bold text-2xl tracking-wide">
+                    My<span className="text-blue-400">Cart</span>
+                </span>
+            </Link>
 
             <div className="flex gap-3 md:gap-6 items-center">
 
